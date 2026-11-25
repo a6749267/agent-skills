@@ -1405,3 +1405,32 @@ curl 同一个 URL 却完全正常(HTTP 200)。
            if d < 0: print(f"⚠️ 段{tr['seg']} 画面短 {abs(d):.2f}s → 重录")
    EOF
    ```
+
+### I13. 🚨🚨 高亮框/popup 的 match 字符串**必须真实出现在页面上**
+**症状**：`focus[].match = "16.9k"` → compose 报「找不到文字 '16.9k'」，
+但 API 查 star 数确实是 16952，看起来没错。
+**根因**：**GitHub 的显示格式不等于 API 的原始值** ——
+API 给 `16952`，页面上按钮显示的是 **`17k`**（GitHub 对 ≥1000 只显示整数 k），
+而右侧 About 栏又显示 `17.0k stars`。**页面里根本不存在 "16.9k" 这个字符串**。
+更阴的是：我自己抽帧时看到"16.9k"，其实那是**高亮框自己的标签**——
+标注写着 16.9k，框也确实画出来了，但框住的**不是页面上的真数字**。
+✅ **解法**：
+1. **锚点必须用 OCR 实扫录屏确认**（不是凭 API 值想当然）：
+   ```bash
+   # 逐秒抽帧 + macOS Vision OCR, 看目标串到底在不在
+   for t in 12 13 14 15; do ffmpeg -v error -ss $t -i work/raw/seg00.webm \
+     -frames:v 1 -vf scale=3840:2160 audit/scan/s$t.png -y; done
+   python -c "
+   import sys,glob,re; sys.path.insert(0,'scripts')
+   from read_numbers import macos_ocr
+   for f in sorted(glob.glob('audit/scan/s*.png')):
+       print(f, sorted(set(re.findall(r'17\.0k|17k|2\.9k|watching|\d+ Commits|\d+ days? ago', macos_ocr(f)))))
+   "
+   ```
+2. 锚点优先用**页面上最显眼、最稳定的那个写法**（按钮上的 `17k`），
+   不要用 About 栏的 `17.0k stars`（字号小、易随布局变动）。
+3. 顺便：**页面上可见的真实数字就是最好的 popup 素材** ——
+   `344 Commits` / `2 days ago` / `96 watching` 都是观众能当场核对的。
+   用它们当 popup，比自己编一个"两万行"更有说服力。
+⚠ **自标的标签不能作为"我看到了"的证据** —— 抽帧时先区分
+   「页面上的原生文字」和「我叠加上去的标注」，前者才是锚点候选。
