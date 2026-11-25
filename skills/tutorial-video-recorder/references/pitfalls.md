@@ -1278,3 +1278,36 @@ ratio = difflib.SequenceMatcher(None, pinyin_seq(a), pinyin_seq(b)).ratio()
    → 用 `locator.scroll_into_view_if_needed()`，别自己算 scrollY。
 ② **隐藏的 radio input**：真实 `<input type=radio>` 被 CSS 隐藏，点它会 timeout。
    → **点可见的 label 文字**（`get_by_text("知乎")`），别点 input 本身。
+
+### I5. 🚨🚨 录第三方页面(GitHub 仓库页)做「发现项目」证据
+**症状**：教程视频想录 GitHub 仓库页证明「这是个 1.7 万星的项目」，
+录制时报 `Page.goto: net::ERR_SOCKET_NOT_CONNECTED` / `ERR_CONNECTION_CLOSED`。
+curl 同一个 URL 却完全正常(HTTP 200)。
+**根因（两层）**：
+① **recorder 装了 `ctx.route("**/*")` 拦截所有请求**。外部页面的资源走了
+   Playwright 的 route 中转 → TLS 握手失败。
+   ⚠️ 即使用 `route.continue_()` 放行**也照样失败** —— continue_ 仍经过 route 中转。
+   → **外部段干脆不注册 route 拦截**，走原生网络。
+② **本机装了系统代理**(如 Clash `127.0.0.1:7897`)→ Chromium 会自动走系统代理，
+   而 curl 走的是另一条路 → 两者行为不一致。
+   → 段里写 `"no_proxy": true` → Chromium 加 `--no-proxy-server` 直连。
+**解法（recorder 已支持）**：
+- 段配置新增 `"url"` 字段 → 指向外部站点。外部段自动跳过:
+  SPA router 注入 / DOM 清洗 / localStorage token 注入 / route 拦截。
+- 段配置新增 `"no_proxy": true` → 绕过本机系统代理。
+⚠️ **外部页不要做 DOM 清洗** —— GitHub 上的 `dreammis` 是项目作者真实信息,
+   正是视频要展示的证据, 替换成假名反而丢了说服力。
+⚠️ GitHub 首屏 3-8s → 外部段 nav timeout 给到 120s。
+⚠️ GitHub 仓库页的 star 计数器 id 变了(`#repo-stars-counter-star` 已失效),
+   **别用选择器定位** —— 改用 OCR/视觉读数, 或定位右上角 `Star` 按钮文字。
+
+### I6. 🚨 终端部署段怎么录
+**症状**：想展示「怎么部署这个项目」, 但录屏环境里没有真终端。
+**根因**：这不是 bug, 是**素材形态选择**问题 —— 部署过程本身是命令行,
+   浏览器录屏录不到。
+✅ **解法**：做一个**终端形态的 HTML 页面**当素材, 内容用**真实执行过的命令和真实输出**
+   (不要编造版本号/耗时)。配 `.ln` 逐行淡入 + 光标闪烁 → 视觉上就是逐条执行的终端。
+   页面用 `file://` 打开(属于「外部段」, 走上面的 I5 通道, 不注册 route 拦截)。
+⚠️ 页面高度要**按最终行数算好**, 避免最后几行溢出被字幕压住。
+⚠️ 高亮框的 `match` 要用**页面上真实存在的连续字符串**(如 `uv sync`),
+   locate_text 找不到会**直接 sys.exit** —— 这是好事, 别去关它。
