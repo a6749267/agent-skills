@@ -84,6 +84,12 @@ python $SKILL/scripts/compose.py --config project.json
 python $SKILL/scripts/verify.py --config project.json --video work/out/final.mp4 --amplify
 #    看阶段【4. 字幕覆盖率】—— 确认字幕真的进成片了
 
+# 5.5 旁白数字回源核对(必须! verify.py 只做像素 OCR, 不判断数字对错)
+python $SKILL/scripts/check_narration_numbers.py --script project.json --facts facts.json
+#    facts.json = {"stars": 16952, "issues": 87, "lines": 20861, ...}
+#    每个旁白数字都要有源头; 数字往大了报 = 事实造假(pitfalls I10)
+#    视频里出现多个仓库时, 用 --segment-facts 指定跨段回指归属
+
 # 6. 节奏体检(视觉层有没有起作用)
 python $SKILL/scripts/pace.py work/out/final.mp4
 #    目标: 变化强度 ≥3.0 | 变化帧 ≥30/分 | 最长静止 ≤6s | 静止占比 ≤25%
@@ -141,6 +147,7 @@ python scripts/pace.py 对标视频.mp4 our.mp4 --compare
 ├── endcard.py     片头/片尾(暗底网格+动效+要点收尾)
 ├── pace.py        节奏体检(变化强度/静止段/硬切点)
 ├── verify.py      验收(OCR盲扫+数字+字幕覆盖率)
+├── check_narration_numbers.py  旁白数字回源核对(数字往大报=事实造假, pitfalls I10)
 └── tts.py         旁白
 ```
 
