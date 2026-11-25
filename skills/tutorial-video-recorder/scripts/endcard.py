@@ -150,7 +150,7 @@ def _scan_band(im, t, h, accent, height=140):
 
 
 def render_intro(out_png_base, title, sub, badge, width=1920, height=1080,
-                 accent=ACCENT):
+                 accent=ACCENT, foot=None):
     """渲染片头的**若干关键帧**(PIL 静态图), 动画由 ffmpeg 完成。
 
     思路: 用 PIL 画「已完全浮现」的静止底图 + 全部装饰元素,
@@ -230,12 +230,14 @@ def render_intro(out_png_base, title, sub, badge, width=1920, height=1080,
 
     # 底部等宽字条 —— ⚠ 评审:「安全边距不足, 易被平台裁切」
     #   「青色细字叠在青色网格上, 对比度低」→ **上移 40px + 改浅色 + 字号加一档**
-    foot = "DATA PIPELINE  →  FACTOR LAB  →  BACKTEST  →  AI"
-    mono = _font(MONO_FONTS, 30)
-    fb = d.textbbox((0, 0), foot, font=mono)
-    fw = fb[2] - fb[0]
-    d.text(((width - fw) // 2, height - 210), foot, font=mono,
-           fill=(206, 226, 236, 235), stroke_width=1, stroke_fill=(6, 8, 12, 220))
+    # ⚠️ 硬编码「DATA PIPELINE → FACTOR LAB → BACKTEST → AI」是**上一支期货视频的残留**,
+    #    会串到任何复用本 skill 的项目里 → 改为由调用方传入, 默认不画。
+    if foot:
+        mono = _font(MONO_FONTS, 30)
+        fb = d.textbbox((0, 0), foot, font=mono)
+        fw = fb[2] - fb[0]
+        d.text(((width - fw) // 2, height - 210), foot, font=mono,
+               fill=(206, 226, 236, 235), stroke_width=1, stroke_fill=(6, 8, 12, 220))
 
     # 文字区压暗 —— 让网格不干扰正文
     im = _quiet_zone(im, top - 60, ul_y + 130, strength=112)

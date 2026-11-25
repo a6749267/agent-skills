@@ -284,7 +284,8 @@ def build_endcards(cfg, out, W, H):
                              ic.get("title", "示例项目"),
                              ic.get("sub", "从数据到界面"),
                              ic.get("badge", "全流程拆解"),
-                             width=W, height=H)
+                             width=W, height=H,
+                             foot=ic.get("foot"))
         endcard.make_intro_clip(out / "_intro.png", intro_p,
                                 duration=ic.get("duration", 4.2),
                                 width=W, height=H)
