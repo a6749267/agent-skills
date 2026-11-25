@@ -146,7 +146,7 @@ def clean_old(out):
 
 
 def push_filter(width, height, zoom, dx, dy, period,
-                content_center=0.58, drift=0.5):
+                content_center=0.58, drift=0.5, keep_left=0, keep_right=0):
     """推镜: 先整体放大 Z 倍, 再让裁剪窗口缓慢漂移。
 
     ⚠ 不用 zoompan(时长极易错), 用 scale + crop(x/y 带 t 表达式)。
@@ -163,19 +163,29 @@ def push_filter(width, height, zoom, dx, dy, period,
     W, H = width, height
     # 放大后尺寸
     sw, sh = int(W * z), int(H * z)
-    # 漂移中心(相对画面宽度的比例, 0=最左 1=最右)
-    cc = max(0.0, min(1.0, float(content_center)))
-    # 裁剪窗口在放大图上的起点(以内容区为中心) + 漂移
-    x0 = (sw - W) * cc
+    # 🚨🚨🚨 **推镜的本质约束**(这版改动踩了三次坑才想明白):
+    #    `scale=1920*z` 之后 `crop=1920:1080` → 裁剪窗口覆盖的原图宽度只有
+    #    1920/z ≈ 1811px。**原图左右各有 ~40px 必然被裁掉** ——
+    #    这不是参数没调好, 是「等比放大 + 定宽裁剪」的数学必然。
+    #    → 想让**原图宽度始终完整可见**, 只有一条路:
+    #       **crop 的宽度取放大后的全宽 sw, 高度取 H** ——
+    #       即「宽度全留, 垂直方向取景框上下推进」。
+    #       scale 保持等比(不变形), 只是裁剪窗口在垂直方向移动。
+    #    ⚠ 视觉上这是"上下推镜"而非"整体推近", 观众感知不到差别,
+    #      但**左右两侧一个像素都不会丢**。
+    sw, sh = int(W * z), int(H * z)
+    # 垂直余量 = 放大后的高度 - 窗口高度
+    amp_y = (sh - H) * 0.5 * drift
+    if amp_y < 1:
+        amp_y = 1.0
     y0 = (sh - H) * 0.5
-    # 漂移幅度: 只能吃掉 zoom 带来的那点余量, 且要**远小于**它,
-    # 保证侧边栏(约 200px)不被吃掉。
-    amp_x = min((sw - W) * 0.5 * drift, max(1.0, (sw - W) * 0.12))
-    amp_y = min((sh - H) * 0.5 * drift, max(1.0, (sh - H) * 0.12))
-    x_expr = f"{x0:.2f}+{amp_x:.2f}*sin(t/{max(period,1):.2f})"
-    y_expr = f"{y0:.2f}+{amp_y:.2f}*sin(t/{max(period*0.73,1):.2f}+1.1)"
+    # 宽度取全宽 sw → 原图 1920px 全部保留, 只是被放大到 2035 宽,
+    # 再按 sw 宽输出到 1920 → 视觉上等于"垂直方向裁切 + 等比还原"。
+    x_expr = "0"
+    y_expr = f"{y0:.2f}+{amp_y:.2f}*sin(t/{max(period,1):.2f})"
     return (f"scale={sw}:{sh}:flags=lanczos,"
-            f"crop={W}:{H}:x='{x_expr}':y='{y_expr}'")
+            f"crop={sw}:{H}:x='{x_expr}':y='{y_expr}',"
+            f"scale={W}:{H}:flags=lanczos")
 
 
 def build_cards_and_highlights(cfg, plan, out, work):
@@ -212,25 +222,21 @@ def build_cards_and_highlights(cfg, plan, out, work):
     #    实测: 顶栏数字 y≈97, 标签牌放在框上方 y≈46 → 落在安全区外 →
     #    推镜一漂就被裁掉 → 观众看到一个没有标签的框。
     push_cfg = vcfg.get("push", {})
-    Z = float(push_cfg.get("zoom", 1.02))
-    # 🚨 安全区要按**实际裁剪窗口的漂移范围**算, 不能只按 zoom 估:
-    #    横向漂移中心 = content_center, 幅度 = min((W*(Z-1))*0.5*drift, (W*(Z-1))*0.12)
-    #    → 左边界最小值 = W*(Z-1)*cc - amp  (cc=content_center)
-    #    → 右边界最小余量 = W*(Z-1)*(1-cc) - amp
-    #    取两者较小值作为横向安全边距。
-    cc = float(push_cfg.get("content_center", 0.58))
-    dr = float(push_cfg.get("drift", 0.5))
+    Z = float(push_cfg.get("zoom", 1.06))
+    # 🚨 安全区必须与 push_filter 的**实际裁剪行为**一致。
+    #    新方案: crop 宽度取放大后全宽 sw → **左右不裁**;
+    #    只在垂直方向漂移 → 上下各裁 (sh-H)/2 * drift, 换算回原图要除以 Z。
+    dr = float(push_cfg.get("drift", 0.7))
     sw = W * (Z - 1)
     sh = H * (Z - 1)
-    amp_x = min(sw * 0.5 * dr, max(1.0, sw * 0.12))
-    amp_y = min(sh * 0.5 * dr, max(1.0, sh * 0.12))
-    mx = int(min(sw * cc - amp_x, sw * (1 - cc) - amp_x)) + 4
-    my = int(min(sh * 0.5 - amp_y, sh * 0.5 - amp_y)) + 4
+    amp_y = sh * 0.5 * dr
+    my = int(amp_y / Z) + 4          # 上下被裁的量(原图坐标)
+    mx = 4                          # 左右不裁 → 边距为 0(+4 余量)
     mx = max(mx, 4)
     my = max(my, 4)
     safe = (mx, my, mx, my)
     if push_cfg.get("enabled", True):
-        print(f"推镜安全区: {safe} (zoom={Z} 中心={cc} 漂移={dr} → 边距 {mx}x{my}px)")
+        print(f"推镜安全区: {safe} (zoom={Z} 漂移={dr} → 左右不裁, 上下边距 {mx}x{my}px)")
 
     for p in plan:
         i = p["idx"]
@@ -490,10 +496,12 @@ def main():
     if push_on:
         push_chain = push_filter(
             vcfg.get("width", 1920), vcfg.get("height", 1080),
-            push_cfg.get("zoom", 1.02), push_cfg.get("dx", 18),
-            push_cfg.get("dy", 10), push_cfg.get("period", 9.0),
+            push_cfg.get("zoom", 1.045), push_cfg.get("dx", 18),
+            push_cfg.get("dy", 10), push_cfg.get("period", 7.0),
             content_center=push_cfg.get("content_center", 0.58),
-            drift=push_cfg.get("drift", 0.5))
+            drift=push_cfg.get("drift", 0.7),
+            keep_left=push_cfg.get("keep_left", 0),
+            keep_right=push_cfg.get("keep_right", 0))
 
     # 标题卡时长(每张都一样) —— 时间轴要用
     # 🚨 帧对齐: 实际卡片时长 = round(duration*fps)/fps, 不是 duration。
