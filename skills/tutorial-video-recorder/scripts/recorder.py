@@ -133,8 +133,19 @@ def main():
     want = set(int(x) for x in a.only.split(",")) if a.only else None
 
     # 清旧产物 —— 避免陈旧文件污染下游(见 pitfalls §38)
-    for f in raw.glob("*.webm"):
-        f.unlink()
+    # 🚨🚨 清理顺序必须是「**先按 filter 算出要删的集合, 再动手**」。
+    #    原来的写法是「先删光全部 .webm, 再按 --only 过滤」——
+    #    结果 --only 重录某一段时, 把**所有段**的产物一起删了(白录)。
+    #    正确做法: --only 存在时, 只删**本次要重录的那些段**的旧文件。
+    if want is None:
+        for f in raw.glob("*.webm"):
+            f.unlink()
+    else:
+        for idx in want:
+            stale = raw / f"seg{idx:02d}.webm"
+            if stale.exists():
+                stale.unlink()
+        print(f"  (--only {sorted(want)}: 只清理这些段的旧产物)")
 
     tokens = load_tokens(work)
     log = []
@@ -143,7 +154,13 @@ def main():
             if want is not None and idx not in want:
                 continue
             route = seg.get("route", "/")
-            print(f"\n[{idx}] {seg.get('module','')} {seg.get('title','')} → {route}")
+            # 🚨 跨域页面支持: 段里可写 "url" 指向**外部站点**(如 GitHub 仓库页)。
+            #    这类页面不是被录应用的 SPA → 不能注入 router.push、不能做 DOM 清洗、
+            #    也不能套 localStorage token 注入。
+            ext_url = seg.get("url")
+            target = ext_url if ext_url else (base + route)
+            is_ext = bool(ext_url) and not target.startswith(base)
+            print(f"\n[{idx}] {seg.get('module','')} {seg.get('title','')} → {target}")
 
             ctx = p.chromium.launch_persistent_context(
                 user_data_dir=f"/tmp/pw_rec_{idx}_{int(time.time())}",
@@ -154,12 +171,22 @@ def main():
                 record_video_size={"width": vw, "height": vh},
                 args=["--enable-unsafe-swiftshader", "--force-color-profile=srgb",
                       "--hide-scrollbars", "--mute-audio",
-                      "--disable-http-cache", "--disk-cache-size=1"],
+                      "--disable-http-cache", "--disk-cache-size=1"]
+                     # 🚨 本机装了系统代理(如 Clash 127.0.0.1:7897)时,
+                     #    Chromium 会走代理而握手失败 → ERR_CONNECTION_CLOSED。
+                     #    段里写 "no_proxy": true 就绕过系统代理直连。
+                     + (["--no-proxy-server"] if seg.get("no_proxy") else []),
             )
-            ctx.route("**/*", make_handler(cfg=cfg, scfg=scfg, adapter=adapter, work=work))
+            # 🚨 外部页面**完全不注册 route 拦截**。
+            #    即使用了 continue_() 放行, Playwright 的 route 中转仍会让
+            #    GitHub 的 TLS 连接失败(ERR_SOCKET_NOT_CONNECTED)。
+            #    → 外部段直接用原生网络, 一个请求都不拦。
+            if not is_ext:
+                ctx.route("**/*", make_handler(cfg=cfg, scfg=scfg, adapter=adapter,
+                                               work=work, base=base))
             pg = ctx.pages[0] if ctx.pages else ctx.new_page()
 
-            if tokens:
+            if tokens and not is_ext:
                 pg.add_init_script("""
                 try {
                   localStorage.setItem('access_token', %s);
@@ -186,10 +213,12 @@ def main():
             """ % blocked)
 
             t0 = time.monotonic()
-            pg.goto(base + route, wait_until="domcontentloaded", timeout=60000)
-            pg.wait_for_timeout(5500)
+            # 外部页面加载慢(GitHub 首屏 3-8s) → 给更长 timeout
+            nav_timeout = 120000 if is_ext else 60000
+            pg.goto(target, wait_until="domcontentloaded", timeout=nav_timeout)
+            pg.wait_for_timeout(5500 if not is_ext else 6000)
 
-            if "/login" in pg.url:
+            if not is_ext and "/login" in pg.url:
                 print(f"  [{idx}] 登录态失效 → 回退登录流程")
                 do_login(pg, cfg)
                 pg.evaluate("""(p)=>{
@@ -201,13 +230,16 @@ def main():
             # DOM 兜底清洗(bundle 层已处理大部分, 这里只做最后一道)
             # 🚨 这层必须有**真实作用** —— 历史上这里是空函数(注释说兜底但代码是空的),
             #    属于"看起来有兜底其实没有"。现在按配置里的真实名称表真做替换。
-            try:
-                names = json.dumps(list(scfg.real_names))
-                orgs = json.dumps(scfg.org_map)
-                pg.evaluate(DOM_SANITIZE, {"names": names, "orgs": orgs})
-            except Exception:
-                pass
-            pg.wait_for_timeout(600)
+            # ⚠️ 外部页面(GitHub)**不做清洗** —— 那边的 "dreammis" 等名字是
+            #    项目作者的真实信息, 正是视频要展示的证据, 不能替换成假名。
+            if not is_ext:
+                try:
+                    names = json.dumps(list(scfg.real_names))
+                    orgs = json.dumps(scfg.org_map)
+                    pg.evaluate(DOM_SANITIZE, {"names": names, "orgs": orgs})
+                except Exception:
+                    pass
+                pg.wait_for_timeout(600)
 
             # 黑场标记
             pg.evaluate(BLACK_JS)

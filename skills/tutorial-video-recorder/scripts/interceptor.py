@@ -76,8 +76,28 @@ def is_bundle(url):
     return any(p.search(path) for p in BUNDLE_PATTERNS)
 
 
+def _is_external(url, base):
+    """判断 URL 是否属于**外部域名**(不是被录应用自己的 origin)。
+
+    录第三方页面(GitHub 仓库页等)时, 那边的资源必须原样放行:
+      - JS bundle 被 scrub → 页面直接白屏
+      - API 响应被替换 → 页面数据变假
+    """
+    if not base:
+        return False
+    try:
+        from urllib.parse import urlparse
+        uo = urlparse(url)
+        bo = urlparse(base if "//" in base else "http://" + base)
+        if not uo.netloc:
+            return False
+        return uo.netloc != bo.netloc
+    except Exception:
+        return False
+
+
 def make_handler(cfg=None, scfg=None, adapter=None, work=None,
-                 verbose=False, on_business=None, on_market=None):
+                 verbose=False, on_business=None, on_market=None, base=None):
     """返回一个 Playwright route handler。
 
     参数:
@@ -100,6 +120,14 @@ def make_handler(cfg=None, scfg=None, adapter=None, work=None,
 
     def on_route(route):
         u = route.request.url
+
+        # ── L0: 外部域名(录 GitHub 等第三方页面)→ 完全放行 ──
+        # 🚨 教程视频常需要录「发现项目」的证据页(GitHub 仓库页)。
+        #    那些页面的 JS bundle **绝不能**被 scrub(会破坏页面)、
+        #    API 响应也**不该**被合成数据替换 → 直接 continue。
+        if _is_external(u, base):
+            route.continue_()
+            return
 
         # ── L1: JS bundle ──
         if is_bundle(u):
