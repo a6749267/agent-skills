@@ -392,6 +392,115 @@ def render_spotlight(out_png, box, width=1920, height=1080, strength=120,
 
 
 # ── 推镜 ─────────────────────────────────────────────────────────
+def render_popup(out_png, text, sub=None, box=None, width=1920, height=1080,
+                 accent=DEFAULT_ACCENT, safe=(0, 0, 0, 0), side="left",
+                 size=132, pos="auto"):
+    """**重点弹出卡片** PNG(整帧透明): 大字 + 指向箭头 + 副标题。
+
+    用途: 教程里要**强调一个数字/关键词**(如 "16.9k stars"、"Cmd+V 不是 Control+V")
+          时, 高亮框太弱 —— 观众看得到框, 但注意不到字。
+          → 用这张卡片把要强调的内容**搬到画面空白区放大显示**。
+
+    box   目标区域 (x, y, w, h) —— 箭头从卡片指向它; None = 不画箭头
+    side  卡片放在目标左边("left")还是右边("right")
+    pos   卡片位置策略:
+          "auto"   = 贴着目标框, 但**优先避让顶栏**(见下方避让逻辑)
+          "bottom" = 画面下方(录屏界面下半部分常是空表格区, 不遮顶栏)
+          "left"/"right" = 画面左侧/右侧
+    safe  推镜安全边距 (left, top, right, bottom) —— 卡片必须完整落在里面
+    """
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    rgb = hex_rgb(accent)
+    sl, st, sr, sb = safe
+
+    f = _font(TITLE_FONTS, size)
+    tb = d.textbbox((0, 0), text, font=f)
+    tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    fs = _font(LABEL_FONTS, 40)
+    stb = d.textbbox((0, 0), sub or "", font=fs)
+    sw = (stb[2] - stb[0]) if sub else 0
+    sh = (stb[3] - stb[1]) if sub else 0
+
+    pad_x, pad_y = 46, 34
+    card_w = max(tw, sw) + pad_x * 2
+    card_h = th + (sh + 20 if sub else 0) + pad_y * 2
+    # 🚨 录屏后台界面的**顶部 190px 是工具栏**(搜索框/添加按钮/筛选标签),
+    #    卡片压上去会遮住观众要看的操作入口 → 卡片**不进顶栏区域**。
+    # 🚨 **底部正中也是字幕区**(字幕 margin_v=60, 字号44, 最多两行
+    #    → 占据底部约 160px) → 卡片也不能放正下方。
+    #    → 默认落在**左下角**: 左侧是侧边栏(导航)区域的下段, 不遮操作按钮,
+    #      又横向避开居中的字幕。
+    TOOLBAR_H = 190
+    SUBTITLE_H = 170          # 底部字幕区高度
+    SIDEBAR_W = 220          # 侧边栏宽度(录屏的 Web 后台)
+    if pos == "bottom":
+        # 内容区左下角: 侧边栏右侧(不遮导航) + 字幕区上方(不遮字幕) + 不碰右侧操作列
+        cx = SIDEBAR_W + 30
+        cy = height - sb - card_h - SUBTITLE_H
+    elif pos == "left":
+        cx = sl + 24
+        cy = int((height - card_h) / 2)
+    elif pos == "right":
+        cx = width - sr - card_w - 24
+        cy = int((height - card_h) / 2)
+    elif box:
+        bx, by, bw, bh = box
+        cy = int(by + bh / 2 - card_h / 2)
+        if side == "left":
+            cx = bx - card_w - 46
+        else:
+            cx = bx + bw + 46
+    else:
+        cx, cy = (width - card_w) // 2, (height - card_h) // 2
+    # 避让顶栏: 卡片顶边不能进入工具栏区
+    if cy < TOOLBAR_H:
+        cy = TOOLBAR_H
+    cx = max(sl + 8, min(cx, width - sr - card_w - 8))
+    cy = max(st + 8, min(cy, height - sb - card_h - 8))
+    # 卡片太高放不下 → 往上贴, 但仍不进顶栏
+    if cy + card_h > height - sb - 8:
+        cy = max(st + 8, height - sb - card_h - 8)
+
+    # 卡片底: 半透明深色 + 彩色描边 + 左上角高光条
+    d.rounded_rectangle([cx, cy, cx + card_w, cy + card_h], radius=18,
+                        fill=(10, 14, 20, 232), outline=rgb + (255,), width=4)
+    d.rounded_rectangle([cx, cy, cx + 10, cy + card_h], radius=5, fill=rgb + (255,))
+
+    # 大字
+    d.text((cx + pad_x, cy + pad_y - tb[1]), text, font=f, fill=(255, 255, 255, 255))
+    if sub:
+        d.text((cx + pad_x, cy + pad_y + th + 20 - stb[1]), sub, font=fs,
+               fill=rgb + (255,))
+
+    # 箭头: 从卡片**朝向目标**的那条边画出去
+    if box:
+        bx, by, bw, bh = box
+        tx, ty = bx + bw / 2, by + bh / 2
+        card_cx, card_cy = cx + card_w / 2, cy + card_h / 2
+        # 卡片在目标左边 → 从右边出; 在右边 → 从左边出; 上下 → 从最近的边出
+        if card_cx < tx:
+            ax, ay = cx + card_w, cy + card_h / 2
+        elif card_cx > tx:
+            ax, ay = cx, cy + card_h / 2
+        elif card_cy < ty:
+            ax, ay = cx + card_w / 2, cy + card_h
+        else:
+            ax, ay = cx + card_w / 2, cy
+        d.line([(ax, ay), (tx, ty)], fill=rgb + (255,), width=6)
+        # 箭头头部
+        import math
+        ang = math.atan2(ty - ay, tx - ax)
+        L = 30
+        p1 = (tx, ty)
+        p2 = (tx - L * math.cos(ang - 0.42), ty - L * math.sin(ang - 0.42))
+        p3 = (tx - L * math.cos(ang + 0.42), ty - L * math.sin(ang + 0.42))
+        d.polygon([p1, p2, p3], fill=rgb + (255,))
+    im.save(out_png)
+    return out_png
+
+
 def kenburns_filter(width=1920, height=1080, zoom=1.05, step=0.0005, fps=25):
     """轻微推镜滤镜串 —— 每一帧都在动, 死画面归零。
 

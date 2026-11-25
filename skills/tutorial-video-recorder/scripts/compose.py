@@ -145,25 +145,33 @@ def clean_old(out):
             f.unlink()
 
 
-def push_filter(width, height, zoom, dx, dy, period):
+def push_filter(width, height, zoom, dx, dy, period,
+                content_center=0.58, drift=0.5):
     """推镜: 先整体放大 Z 倍, 再让裁剪窗口缓慢漂移。
 
     ⚠ 不用 zoompan(时长极易错), 用 scale + crop(x/y 带 t 表达式)。
     ⚠ crop 的 x/y 表达式在**放大后**的坐标系里 → 漂移量要除以 Z 折算。
+
+    🚨🚨 **漂移中心不能是画面正中** —— 录的是**带侧边栏的后台界面**,
+       画面正中偏左是导航栏。绕正中漂移 = 把导航栏和右侧按钮**裁出画面**,
+       观众看到的是"半截界面"(实测: zoom 1.06 + 满幅漂移 → 侧栏只剩一条窄边)。
+       → 漂移中心改为**内容区中心**(配置 content_center, 默认 0.58 = 右侧内容区),
+         且漂移幅度再乘一个系数, 保证任何时刻**侧栏和操作按钮都在画面内**。
+    🚨 zoom 越大裁得越多 —— 界面类素材用 1.02~1.03 就够有动感了。
     """
     z = float(zoom)
     W, H = width, height
     # 放大后尺寸
     sw, sh = int(W * z), int(H * z)
-    # 裁剪窗口在放大图上的起点(居中) + 漂移
-    x0 = (sw - W) / 2.0
-    y0 = (sh - H) / 2.0
-    amp_x = (sw - W) * 0.5
-    amp_y = (sh - H) * 0.5
-    if amp_x < 1:
-        amp_x = 1.0
-    if amp_y < 1:
-        amp_y = 1.0
+    # 漂移中心(相对画面宽度的比例, 0=最左 1=最右)
+    cc = max(0.0, min(1.0, float(content_center)))
+    # 裁剪窗口在放大图上的起点(以内容区为中心) + 漂移
+    x0 = (sw - W) * cc
+    y0 = (sh - H) * 0.5
+    # 漂移幅度: 只能吃掉 zoom 带来的那点余量, 且要**远小于**它,
+    # 保证侧边栏(约 200px)不被吃掉。
+    amp_x = min((sw - W) * 0.5 * drift, max(1.0, (sw - W) * 0.12))
+    amp_y = min((sh - H) * 0.5 * drift, max(1.0, (sh - H) * 0.12))
     x_expr = f"{x0:.2f}+{amp_x:.2f}*sin(t/{max(period,1):.2f})"
     y_expr = f"{y0:.2f}+{amp_y:.2f}*sin(t/{max(period*0.73,1):.2f}+1.1)"
     return (f"scale={sw}:{sh}:flags=lanczos,"
@@ -204,12 +212,25 @@ def build_cards_and_highlights(cfg, plan, out, work):
     #    实测: 顶栏数字 y≈97, 标签牌放在框上方 y≈46 → 落在安全区外 →
     #    推镜一漂就被裁掉 → 观众看到一个没有标签的框。
     push_cfg = vcfg.get("push", {})
-    Z = float(push_cfg.get("zoom", 1.06))
-    mx = int(W * (Z - 1) / Z) + 4
-    my = int(H * (Z - 1) / Z) + 4
+    Z = float(push_cfg.get("zoom", 1.02))
+    # 🚨 安全区要按**实际裁剪窗口的漂移范围**算, 不能只按 zoom 估:
+    #    横向漂移中心 = content_center, 幅度 = min((W*(Z-1))*0.5*drift, (W*(Z-1))*0.12)
+    #    → 左边界最小值 = W*(Z-1)*cc - amp  (cc=content_center)
+    #    → 右边界最小余量 = W*(Z-1)*(1-cc) - amp
+    #    取两者较小值作为横向安全边距。
+    cc = float(push_cfg.get("content_center", 0.58))
+    dr = float(push_cfg.get("drift", 0.5))
+    sw = W * (Z - 1)
+    sh = H * (Z - 1)
+    amp_x = min(sw * 0.5 * dr, max(1.0, sw * 0.12))
+    amp_y = min(sh * 0.5 * dr, max(1.0, sh * 0.12))
+    mx = int(min(sw * cc - amp_x, sw * (1 - cc) - amp_x)) + 4
+    my = int(min(sh * 0.5 - amp_y, sh * 0.5 - amp_y)) + 4
+    mx = max(mx, 4)
+    my = max(my, 4)
     safe = (mx, my, mx, my)
     if push_cfg.get("enabled", True):
-        print(f"推镜安全区: {safe} (zoom={Z} → 边距 {mx}x{my}px)")
+        print(f"推镜安全区: {safe} (zoom={Z} 中心={cc} 漂移={dr} → 边距 {mx}x{my}px)")
 
     for p in plan:
         i = p["idx"]
@@ -264,6 +285,36 @@ def build_cards_and_highlights(cfg, plan, out, work):
                                     safe=safe)
             hls[i].append((hp, at, at + durf, box))
             fr.unlink(missing_ok=True)
+
+        # ── 重点弹出卡片(popup) ──
+        # 高亮框只告诉观众"看这里", popup 才是真正**把重点搬到眼前**。
+        # 教程要强调一个数字/关键词时用这个。
+        for f in item.get("popup", []) or []:
+            ptext = f.get("text")
+            if not ptext:
+                continue
+            at = float(f.get("at", 1.0))
+            durf = float(f.get("dur", 4.0))
+            psub = f.get("sub")
+            pside = f.get("side", "left")
+            pmatch = f.get("match")
+            pbox = None
+            if pmatch:
+                fr2 = out / f"_pp{i}_{at:.1f}.png"
+                visual.extract_frame(seg, p["black_end"] + at, fr2)
+                pbox = visual.locate_text(str(fr2), pmatch)
+                if not pbox:
+                    sys.exit(f"❌ 第{i}段 {at:.1f}s 处 popup 找不到文字 {pmatch!r}")
+                fr2.unlink(missing_ok=True)
+            accent = f.get("accent") or visual.PALETTE.get(item.get("module", ""),
+                                                            visual.DEFAULT_ACCENT)
+            pp_png = out / f"_pp{i}_{at:.1f}_card.png"
+            visual.render_popup(str(pp_png), ptext, sub=psub, box=pbox,
+                                accent=accent, width=W, height=H,
+                                safe=safe, side=pside,
+                                size=f.get("size", 132),
+                                pos=f.get("pos", "auto"))
+            hls[i].append((pp_png, at, at + durf, pbox or (0, 0, 0, 0)))
     return cards, hls
 
 
@@ -439,8 +490,10 @@ def main():
     if push_on:
         push_chain = push_filter(
             vcfg.get("width", 1920), vcfg.get("height", 1080),
-            push_cfg.get("zoom", 1.06), push_cfg.get("dx", 18),
-            push_cfg.get("dy", 10), push_cfg.get("period", 9.0))
+            push_cfg.get("zoom", 1.02), push_cfg.get("dx", 18),
+            push_cfg.get("dy", 10), push_cfg.get("period", 9.0),
+            content_center=push_cfg.get("content_center", 0.58),
+            drift=push_cfg.get("drift", 0.5))
 
     # 标题卡时长(每张都一样) —— 时间轴要用
     # 🚨 帧对齐: 实际卡片时长 = round(duration*fps)/fps, 不是 duration。

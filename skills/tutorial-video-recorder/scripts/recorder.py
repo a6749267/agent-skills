@@ -256,10 +256,14 @@ def main():
             # 保持到足够长(覆盖旁白)。旁白时长 = 该段 wav/mp3 时长
             need = seg.get("_dur", 30.0)
             end = t0 + 12.0 + need
+            # 🚨🚨 鼠标**不要来回乱抖** —— 观众看到的是「画面在晃」,
+            #    而画面本来就该是稳的(推镜已经提供动感了)。
+            #    原写法每 150ms 随机跳一下, 在录屏里非常明显地晃。
+            #    → 鼠标保持不动, 让推镜和高亮框负责"动"。
+            pg.mouse.move(vw // 2, vh // 2)
+            pg.wait_for_timeout(min(300, max(50, int((end - time.monotonic()) * 1000))))
             while time.monotonic() < end:
-                pg.mouse.move(vw // 2 + (time.monotonic() * 37 % 100) - 50,
-                              vh // 2 + (time.monotonic() * 23 % 50) - 25)
-                pg.wait_for_timeout(150)
+                pg.wait_for_timeout(200)
 
             ctx.close()
             vids = sorted(raw.glob("*.webm"), key=lambda x: x.stat().st_mtime)
