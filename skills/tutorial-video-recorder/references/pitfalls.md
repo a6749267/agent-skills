@@ -1378,3 +1378,30 @@ curl 同一个 URL 却完全正常(HTTP 200)。
 4. 片尾 points / next 里的仓库名也要写准，别写「GitHub 搜 xxx」糊弄。
 ⚠ `git remote -v` 里的 remote **可能是 fork 上游**，别默认它就是视频主角。
    查 `api.github.com/repos/<owner>/<repo>` 的 `fork`/`parent`/`stargazers_count` 字段确认。
+
+### I12. 🚨🚨 改文案后重录，但录屏时长还按**旧 `_dur`** 算 → 画面短于旁白
+**症状**：文案改了一版(比如修数字), 重新跑了 tts.py 出了新旁白, 但没重录。
+合成后听感是「旁白还在讲，画面已经播完了」，后面几秒是静音画面，
+而 verify.py 全绿(字幕覆盖率、泄漏检查都过) —— 因为**画面确实有字幕**, 只是太短。
+**根因**：`recorder.py` 里 `need = seg["_dur"]` —— `_dur` 是**脚本里写死的旧文案估计值**，
+文案一改就对不上。段0 的 `_dur`=11.52 但真实旁白 16.25s(差 4.7s)，
+段7 的 `_dur`=19.91 但真实旁白 29.25s(差 9.3s)。
+✅ **解法（已内建）**：
+1. `recorder.py` 改用 `real_audio_dur()` —— 直接 ffprobe 真实 mp3/wav 的时长(+1s 余量)，
+   读不到才退回 `_dur`；
+2. `compose.py` 加了**显式告警**：画面比旁白短 0.5s 以上就打 ⚠️ 并提示重录；
+3. **流程**：改文案 → 跑 tts.py → **重录受影响的段**(`--only 0,7`) → 再 compose。
+   光重跑 compose 没用 —— 录屏文件还是旧的。
+⚠ 合成完**必查**每段「画面长 vs 旁白长」的差值：
+   ```bash
+   python - <<'EOF'
+   import json
+   t=json.load(open('work/out/final.mp4'.replace('final.mp4','timeline.json')))
+   al=json.load(open('work/align.json'))
+   for tr in t['tracks']:
+       if tr['kind']=='segment':
+           a=al[str(tr['seg'])]; seg_len=tr['end']-tr['start']
+           d=seg_len-a['asr_dur']
+           if d < 0: print(f"⚠️ 段{tr['seg']} 画面短 {abs(d):.2f}s → 重录")
+   EOF
+   ```

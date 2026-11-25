@@ -392,6 +392,12 @@ def main():
         wd = dur(wav)
         avail = d - be
         content = max(0.1, min(avail - 0.6, wd + 0.9))
+        # 🚨 画面短于旁白 = 观众会听到旁白在讲, 但画面已经播完(静音画面)
+        #    根因通常是录屏时长按旧 _dur 算的 → 必须重录该段, 不能靠拉长静音画面糊弄
+        if content + 0.5 < wd:
+            print(f"⚠️  [{i}] {s.name} 画面({content:.2f}s) < 旁白({wd:.2f}s) "
+                  f"差 {wd - content:.2f}s → 旁白会讲到画面结束之后。"
+                  f"请重录该段(recorder 的 _dur 要用真实音频时长, 见 pitfalls I12)")
         plan.append(dict(idx=i, seg=s, wav=wav, black_end=be, seg_dur=d,
                          wav_dur=wd, content=content,
                          # 帧对齐后的实际时长(与产物文件一致)

@@ -90,6 +90,12 @@ python $SKILL/scripts/check_narration_numbers.py --script project.json --facts f
 #    每个旁白数字都要有源头; 数字往大了报 = 事实造假(pitfalls I10)
 #    视频里出现多个仓库时, 用 --segment-facts 指定跨段回指归属
 
+# 5.6 🚨 改过文案就必须**重录受影响的段**(只跑 compose 没用!)
+#    录屏时长按真实音频算(recorder 用 real_audio_dur), 旧录屏文件还是旧长度
+#    → 画面会短于旁白, 观众听到旁白时画面已经播完(pitfalls I12)
+#    python $SKILL/scripts/recorder.py --config project.json --only 0,7
+#    compose 时会打 ⚠️ 提示哪些段画面短于旁白 —— 别忽略
+
 # 6. 节奏体检(视觉层有没有起作用)
 python $SKILL/scripts/pace.py work/out/final.mp4
 #    目标: 变化强度 ≥3.0 | 变化帧 ≥30/分 | 最长静止 ≤6s | 静止占比 ≤25%

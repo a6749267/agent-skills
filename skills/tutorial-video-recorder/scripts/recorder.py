@@ -103,6 +103,35 @@ def seg_duration(p):
         return 0.0
 
 
+def real_audio_dur(cfg, idx, seg, audio_dir=None):
+    """取该段旁白的**真实时长**(秒)。
+
+    🚨 不要用 seg["_dur"] —— 那是脚本里写死的旧文案估计值,
+       文案改一版就对不上 → 录出来画面短于旁白(pitfalls I12)。
+    读不到真实音频时退回 _dur(并保持 30s 默认余量)。
+    """
+    if audio_dir is None:
+        work = pathlib.Path(cfg["paths"]["work_dir"])
+        audio_dir = work / cfg["paths"].get("audio_dir", "audio")
+    audio_dir = pathlib.Path(audio_dir)
+    for ext in (".mp3", ".wav", ".m4a"):
+        p = audio_dir / f"seg{idx:02d}{ext}"
+        if not p.exists():
+            p = audio_dir / f"seg{idx}{ext}"
+        if p.exists():
+            r = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "csv=p=0", str(p)],
+                capture_output=True, text=True)
+            try:
+                d = float(r.stdout.strip())
+                if d > 0:
+                    return d + 1.0   # 多录 1s 余量
+            except ValueError:
+                pass
+    return float(seg.get("_dur", 30.0))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
@@ -115,6 +144,9 @@ def main():
     work = pathlib.Path(cfg["paths"]["work_dir"])
     raw = pathlib.Path(a.segments_dir) if a.segments_dir else work / cfg["paths"].get("raw_dir", "raw")
     raw.mkdir(parents=True, exist_ok=True)
+
+    # 录音时按**真实音频时长**决定录多久, 不按脚本里的旧 _dur
+    _audio_dir = work / cfg["paths"].get("audio_dir", "audio")
 
     exe = find_chromium()
     if not exe:
@@ -253,8 +285,12 @@ def main():
                 pg.evaluate(f"window.scrollTo({{top:{y},behavior:'smooth'}})")
                 pg.wait_for_timeout(1800)
 
-            # 保持到足够长(覆盖旁白)。旁白时长 = 该段 wav/mp3 时长
-            need = seg.get("_dur", 30.0)
+            # 保持到足够长(覆盖旁白)。旁白时长 = 该段 wav/mp3 **真实时长**
+            # 🚨🚨 不要用 seg["_dur"] —— 那是脚本里的**旧文案估计值**,
+            #    文案改一版就对不上了 → 录出来画面短于旁白,
+            #    观众听到旁白在讲但画面已经播完(pitfalls I12)。
+            #    优先读真实音频时长; 读不到才退回 _dur。
+            need = real_audio_dur(cfg, idx, seg, _audio_dir)
             end = t0 + 12.0 + need
             # 🚨🚨 鼠标**不要来回乱抖** —— 观众看到的是「画面在晃」,
             #    而画面本来就该是稳的(推镜已经提供动感了)。
