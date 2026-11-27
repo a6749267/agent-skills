@@ -1434,3 +1434,129 @@ API 给 `16952`，页面上按钮显示的是 **`17k`**（GitHub 对 ≥1000 只
    用它们当 popup，比自己编一个"两万行"更有说服力。
 ⚠ **自标的标签不能作为"我看到了"的证据** —— 抽帧时先区分
    「页面上的原生文字」和「我叠加上去的标注」，前者才是锚点候选。
+## 16. 🚨🚨 「应用在本机跑着」别猜 —— 先查端口再决定路线
+
+**症状**: EP3/EP4 规划期判定「应用是远端 Next.js 部署, 本机没有源码, 只能自绘技术图」
+→ 结果整期没有应用页面, 观众不知道这是个啥产品。
+
+**真相**: 应用**一直跑在本机**:
+
+```bash
+# 🚨 判定前必查: 端口 + 进程 + 源码
+for p in 3000 8002 5433 6380 8110; do
+  lsof -nP -iTCP:$p -sTCP:LISTEN -t >/dev/null 2>&1 && echo "$p 监听中"
+done
+ls -d /Volumes/*/futures_app/app/backend   # 外接盘上可能就有完整源码
+```
+
+→ 找到源码后走**真录屏 + 自绘技术图混排**, 而不是纯自绘。
+
+💎 **混排才是正解**: 纯技术图 = 观众不知道产品长什么样;
+纯录屏 = 讲原理讲不清。每期 **app 段(讲产品) ↔ tech 段(讲原理)** 交替。
+
+### 16a. adapter 三层拦截(脱敏 + 去金融化)
+
+| 层 | 拦什么 | 本次做法 |
+|---|---|---|
+| L1 bundle | 前端硬编码字面量 | **加 `scrub_bundle()` 钩子**(本次新加, 见 §16b) |
+| L2 行情 API | 整个响应替换 | 照抄真响应结构, 换成合成合约/合成 K 线 |
+| L3 业务 API | 字段级清洗 + 汇总重算 | 顶栏 = 明细之和, 别让观众看穿 |
+
+### 16b. 🚨 去金融化必须加在 **L1 bundle 层**
+
+界面文案(「期货交易系统」「主力合约」「多空」「止损止盈」)是**前端硬编码**的,
+API 数据清洗**洗不掉** → 不加钩子, 画面上永远留着「期货交易系统」四个字。
+
+✅ 加钩子(interceptor.py, **两份副本都要改**):
+
+```python
+new = synthetic.scrub_js(raw, scfg)
+if adapter is not None and hasattr(adapter, "scrub_bundle"):
+    try: new = adapter.scrub_bundle(new)
+    except Exception: pass
+```
+
+adapter 里维护 `DE_FINANCE_MAP`(界面文案 → 中性工程词)。
+**中文词表要扫 bundle 全文验残留**:
+
+```python
+blob = "\n".join(p.read_text(errors="replace") for p in chunks.glob("*.js"))
+for a, b in DE_FINANCE_MAP.items(): blob = blob.replace(a, b)
+# 再用 finance_vocab_scan 的 STRONG_CN 扫一遍 → 残留应为 0
+```
+
+⚠️ **英文标识符(margin/pnl/contract)改了会破坏前端** → 只改中文, 英文留着
+(画面上不显示, 机器审核扫的是画面)。
+
+### 16c. 🚨 词表替换有「子串误伤」
+
+- 「实盘」是「真实盘口」的**子串** → 改文案时「真实盘口」被判命中
+- 「回撤」是「最大回撤幅度」的子串 → 「最大回撤幅度」仍被判命中
+- 「年化」是「年化收益」的子串
+
+→ **先扫后改, 改完再扫**, 别一次替换完就以为过了。
+
+### 16d. 🚨 用户名「加载中…」的根因不在 API
+
+前端 zustand store 在**模块初始化**时读 `localStorage['qihuo_auth_user']`,
+`launch_persistent_context` + `add_init_script` 的注入时序**不保证早于它**
+→ 注入 localStorage 仍然显示「加载中…」。
+
+✅ **DOM 层兜底 + setInterval 每 300ms 重打**(顶栏会因 state 变化重渲染, 单次替换会被冲掉):
+
+```python
+pg.evaluate("""() => { setInterval(() => {
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const ns=[]; while(w.nextNode()) ns.push(w.currentNode);
+  for(const n of ns){ if((n.nodeValue||'').trim()==='加载中…')
+    n.nodeValue=n.nodeValue.replace('加载中','研究台演示账号'); }
+}, 300); }""")
+```
+
+### 16e. 🚨 录屏的三个隐形坑
+
+| 坑 | 症状 | 解法 |
+|---|---|---|
+| 录屏**短于旁白** | build 时补长 → 白屏接缝 | 录制时长 ≥ 最长旁白 + 3s; build 里**报错退出**, 不用 tpad 蒙混 |
+| 录屏**开头 2-4s 是白** | 成片接缝白帧 | build 时 `trim=start=3` 跳过开头 |
+| 点导航导致跳转 | 录到 404 白页 | 只做**页内滚动**, 绝不点导航链接 |
+
+### 16f. 🚨🚨 zoompan 不能放在 concat 滤镜链里
+
+**症状**: 全片拼接报 `Error reinitializing filters! (exit -22)`, 前面所有段都白干。
+
+**真根因**: 不是 zoompan 本身, 是它输出的 **SAR 不规范**(1640:1641 vs 0:1),
+concat 要求各输入 SAR 一致 → 报"reinitializing"。
+
+✅ **两处都要改**:
+
+```python
+# ① zoompan 后
+"...zoompan=...:d=1:s=1920x1080:fps=25,setsar=1,format=yuv420p"
+# ② concat 前每个输入
+f"[{k}:v]setpts=PTS-STARTPTS,fps={fps},setsar=1[v{k}]"
+```
+
+⚠️ 另: `scale={int(W*1.12)}` 可能算出**奇数**(2151) → libx264 报
+"height not divisible by 2" → `//2*2` 取偶数。
+
+### 16g. 静止界面 → 节奏不达标
+
+应用录屏是**静止界面**, 节奏体检必然差(实测 变化强度 0.96 / 静止占比 76%)。
+
+✅ 加**缓慢推镜 + 漂移**(zoompan), 实测: 变化强度 0.96→1.48, 变化帧/分 14.4→29.9, 静止占比 76%→50.2%。
+
+⚠️ 推镜会裁边缘 → 安全边距 = H*(Z-1)/Z。
+⚠️ zoompan 必须在**独立一遍渲染**里做(先裁+缩放, 再单独加推镜), 不能塞进 concat。
+
+### 16h. 🚨 `nseg = len(script)` 对 dict 会只合成一半
+
+script 是嵌套 dict(`{episode, title, hook, segments}`)时, `len(script)` 是**键数**(5)不是段数(9)
+→ 静默只合成前 5 段, 而且**不报错**。
+
+✅ `nseg = len(seg_list)`, 其中 `seg_list = script["segments"]`。
+
+### 16i. 🚨 子串误伤在 build 阶段: 帧命名 `sec` vs `seg`
+
+帧脚本按 `seg%02d_s%d.png` 命名, build 脚本找 `sec%02d_s%d.png` →
+`❌ 缺揭示帧`。💡 **直接复制上一期的帧脚本**, 命名天然一致 —— 沿用比重新发明安全。

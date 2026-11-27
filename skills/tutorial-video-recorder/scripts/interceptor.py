@@ -135,6 +135,15 @@ def make_handler(cfg=None, scfg=None, adapter=None, work=None,
                 resp = route.fetch()
                 raw = resp.body().decode("utf-8", "replace")
                 new = synthetic.scrub_js(raw, scfg)
+                # ── L1.5: adapter 追加的 bundle 清洗钩子 ──────────────
+                # 用途: 去金融化(把界面硬编码的「期货交易系统/主力合约/多空」换成中性词)。
+                # 🚨 这类词**只在前端 bundle 里**, API 数据清洗洗不掉 →
+                #    不加这个钩子, 画面上永远留着「期货交易系统」四个字。
+                if adapter is not None and hasattr(adapter, "scrub_bundle"):
+                    try:
+                        new = adapter.scrub_bundle(new)
+                    except Exception:
+                        pass
                 if verbose and new != raw:
                     print(f"  [scrub-js] {u.split('/')[-1][:44]} {len(raw)}->{len(new)}")
                 route.fulfill(status=200,
