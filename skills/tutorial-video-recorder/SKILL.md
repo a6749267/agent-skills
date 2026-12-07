@@ -57,7 +57,9 @@ bash $SKILL/scripts/install.sh
 
 # 1. 改配置
 cp $SKILL/assets/templates/project.json ./project.json
-#    → 填 base_url / 登录信息 / segments(模块+路由+旁白) / synthetic 前缀
+#    → 填 base_url / segments(模块+路由+旁白) / synthetic 前缀
+#    → 登录凭据写进**凭据文件**(TUTORIAL_LOGIN_USER / TUTORIAL_LOGIN_PASSWORD),
+#      不要写进 project.json —— 明文密码会进模型上下文并留在配置文件里
 #    → 也填 endcards(片头片尾文案) / music(配乐路径) / align_path
 
 # 2. 生成旁白

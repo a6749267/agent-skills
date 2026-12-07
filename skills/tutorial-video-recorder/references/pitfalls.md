@@ -667,8 +667,9 @@ print(Counter(d).most_common(3))"    # 期望: 只有一个间隔值
     直接问 "energetic electronic with driving beat and build up" vs
     "boring generic corporate stock loop"，看 MARGIN（正负提示的相似度差）。
   - 本机可跑：`pip install torch --index-url https://download.pytorch.org/whl/cpu`
-    + `transformers`，模型下载走 `HF_ENDPOINT=https://hf-mirror.com`
-    （直连 huggingface.co 超时）。
+    + `transformers`。模型下载**默认走官方端点**; 直连 `huggingface.co` 超时时,
+    显式设置 `HF_ENDPOINT` 环境变量指向**你信任的镜像**(非官方镜像无强制摘要校验,
+    而模型会被加载执行 → 下载后核对哈希)。
 - **③ 云端音频理解**：DashScope 的 `qwen3-omni-flash` / `qwen-omni-turbo` /
   `qwen-audio-turbo` 都能吃音频，但**都要单独开通**（实测 403 Model.AccessDenied）；
   OpenRouter 的音频模型（voxtral / gpt-audio / gemini-omni）在本账号下

@@ -187,7 +187,7 @@ Three things to change:
 
 | Where | What |
 |---|---|
-| `project.json` → `app` | your app URL, login, and one entry per narrated segment |
+| `project.json` → `app` | your app URL and one entry per narrated segment (login credentials go in the env file — never in `project.json`) |
 | `project.json` → `domain` | which domain config describes your app's data |
 | `project.json` → `business_paths` | your app's business API paths (fnmatch wildcards supported) |
 

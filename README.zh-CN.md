@@ -176,7 +176,7 @@ cp skills/tutorial-video-recorder/assets/templates/script.json    ./script.json
 
 | 改哪 | 改什么 |
 |---|---|
-| `project.json` → `app` | app 地址、登录信息、每段路由与旁白 |
+| `project.json` → `app` | app 地址、每段路由与旁白（登录凭据放凭据文件，**不要**写进 `project.json`） |
 | `project.json` → `domain` | 用哪个领域配置描述你的 app |
 | `project.json` → `business_paths` | 你的业务接口路径（支持 fnmatch 通配） |
 

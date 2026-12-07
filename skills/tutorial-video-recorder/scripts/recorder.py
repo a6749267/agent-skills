@@ -275,14 +275,48 @@ DOM_SANITIZE = """(arg) => {
 }"""
 
 
+def resolve_login(app, env_path=None):
+    """解析登录凭据 —— **优先从凭据文件读**, 其次才用 project.json 里的字面值。
+
+    🚨 明文密码不该写进 project.json: 它会进模型上下文, 也会留在配置文件里。
+    正确做法是在凭据文件里写这两个键(查找顺序: $TUTORIAL_ENV_FILE → $AGENT_ENV_FILE
+    → $AGENT_HOME/.env → ~/.env):
+
+        TUTORIAL_LOGIN_USER
+        TUTORIAL_LOGIN_PASSWORD
+
+    键名可用 project.json 的 login_username_env / login_password_env 覆盖。
+    旧配置里的 login_username / login_password 仍然能用, 但会打印警告。
+    """
+    user_key = app.get("login_username_env", "TUTORIAL_LOGIN_USER")
+    pw_key = app.get("login_password_env", "TUTORIAL_LOGIN_PASSWORD")
+    env_user = agentenv.read_env_value(user_key, env_path)
+    env_pw = agentenv.read_env_value(pw_key, env_path)
+    user = env_user or app.get("login_username")
+    pw = env_pw or app.get("login_password")
+    literal = (app.get("login_password") or "").strip()
+    placeholders = ("CHANGE_ME", "***", "your_password", "<password>", "TODO", "xxx")
+    if literal and literal not in placeholders and not env_pw:
+        print("  ⚠️  project.json 里写了明文登录密码 —— 它会进模型上下文并留在配置文件里。\n"
+              f"      建议删掉 login_password, 改在凭据文件里写 {pw_key}", file=sys.stderr)
+    return user, pw
+
+
 def do_login(pg, cfg):
     app = cfg["app"]
     pg.goto(cfg["app"]["base_url"].rstrip("/") + app.get("login_path", "/login"),
             wait_until="domcontentloaded", timeout=60000)
     pg.wait_for_timeout(2500)
+    user, pw = resolve_login(app)
+    if not user or not pw:
+        print(f"  ⚠️  没有登录凭据 —— 在凭据文件里写 "
+              f"{app.get('login_username_env', 'TUTORIAL_LOGIN_USER')} / "
+              f"{app.get('login_password_env', 'TUTORIAL_LOGIN_PASSWORD')}"
+              f"(或在 project.json 里填 login_username / login_password)")
+        return
     try:
-        pg.fill("#username", app["login_username"])
-        pg.fill("#password", app["login_password"])
+        pg.fill("#username", user)
+        pg.fill("#password", pw)
     except Exception as e:
         print("  ⚠️  登录表单填失败:", e)
         return

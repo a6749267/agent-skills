@@ -3,8 +3,9 @@
 
   "app": {
     "base_url": "https://your-app.example.com",
-    "login_username": "demo_video_bot",
-    "login_password": "CHANGE_ME",
+    "login_username_env": "TUTORIAL_LOGIN_USER",
+    "login_password_env": "TUTORIAL_LOGIN_PASSWORD",
+    "_note_login": "🚨 登录凭据从凭据文件读(查找顺序 $TUTORIAL_ENV_FILE → $AGENT_ENV_FILE → $AGENT_HOME/.env → ~/.env), 键名可用上面两个字段改。**不要把明文密码写进 project.json** —— 它会进模型上下文, 也会留在配置文件里。旧配置里的 login_username / login_password 仍然能用, 但会打印警告。",
     "login_mode_button": "演示模式",
     "login_path": "/login",
     "user_id": "",

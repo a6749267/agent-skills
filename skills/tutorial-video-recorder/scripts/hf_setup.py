@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """HuggingFace 模型下载设置 —— 让 AST / CLAP 能拉到模型。
 
-两个坑:
-  ① 直连 huggingface.co 在大陆会超时 → 用镜像端点
-  ② 镜像端点不该**硬编码** —— 用户可能有自己的镜像, 或根本不需要镜像
+为什么需要这个模块
+  `HF_ENDPOINT` 是 `huggingface_hub.constants` **导入时**读一次的常量, 之后再改环境
+  变量不生效。所以必须在 `import huggingface_hub` **之前**把端点定好。
+  直接改 `huggingface_hub.constants.ENDPOINT` 最精确: 只影响 hub 本身, 不影响进程里
+  其他读环境变量的代码。
 
-🚨 为什么改 `huggingface_hub.constants.ENDPOINT` 而不是改进程环境变量:
-   `HF_ENDPOINT` 是在 `huggingface_hub.constants` **导入时**读一次的常量,
-   之后改环境变量不生效 → 必须在 import huggingface_hub **之前**设好。
-   改常量本身最精确: 只影响 hub, 不污染整个进程。
-   (顺带: 写进程环境变量的形式会被各种安全扫描器判成「可疑的 env 写入」,
-   而这里根本不需要写 —— 只读 + 改常量就够了。)
+端点策略 —— **默认官方端点, 镜像必须显式启用**
+
+    hf_setup.configure()                                    # 官方端点
+    hf_setup.configure(endpoint="https://<你信任的镜像>")    # 显式指定
+    HF_ENDPOINT=https://<你信任的镜像> python ...             # 或用环境变量
+
+  🚨 非官方镜像没有强制摘要校验, 而下载下来的模型会被 transformers / faster-whisper
+  **加载执行**。只用你信任的镜像, 下载后核对文件哈希。本模块在走非官方端点时会打印警告。
 
 用法:
     import hf_setup
@@ -19,19 +23,21 @@
 import os
 import sys
 
-# 默认镜像端点 —— 用户可用 HF_ENDPOINT 环境变量覆盖
-DEFAULT_ENDPOINT = "https://hf-mirror.com"
+OFFICIAL_ENDPOINT = "https://huggingface.co"
+DEFAULT_ENDPOINT = OFFICIAL_ENDPOINT   # 向后兼容别名
 
 
 def configure(endpoint=None, disable_telemetry=True):
     """配置 HF 下载端点。**必须在 import huggingface_hub / transformers 之前调用。**
 
-    endpoint: 镜像地址。优先级 = 显式参数 > HF_ENDPOINT 环境变量 > 默认镜像。
+    endpoint: 端点地址。优先级 = 显式参数 > HF_ENDPOINT 环境变量 > 官方端点。
     disable_telemetry: 关掉遥测(默认关 —— 下载模型不该上报使用数据)。
     """
-    # os.getenv 形式是「只读」, 不会被安全扫描器判可疑
-    ep = endpoint or os.getenv("HF_ENDPOINT") or DEFAULT_ENDPOINT
-    ep = ep.rstrip("/")
+    ep = (endpoint or os.getenv("HF_ENDPOINT") or OFFICIAL_ENDPOINT).rstrip("/")
+    if ep != OFFICIAL_ENDPOINT:
+        print(f"⚠️  使用非官方模型端点: {ep}\n"
+              "    该端点没有强制摘要校验, 下载的模型会被加载执行 —— "
+              "只用你信任的镜像, 下载后建议核对文件哈希。", file=sys.stderr)
 
     try:
         import huggingface_hub.constants as _c
@@ -64,7 +70,7 @@ def describe():
         print(f"hub constants.ENDPOINT: {_c.ENDPOINT}")
     except ImportError:
         print("hub constants.ENDPOINT: (huggingface_hub 未安装)")
-    print(f"默认镜像            : {DEFAULT_ENDPOINT}")
+    print(f"官方端点            : {OFFICIAL_ENDPOINT}")
 
 
 if __name__ == "__main__":

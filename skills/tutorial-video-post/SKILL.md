@@ -121,7 +121,7 @@ $PIP $SKILL/scripts/scan_leak.py final.mp4 --ocr --transcribe
 → **AST/CLAP 和 whisper 需要两个不同的解释器**，或自己建一个全装的 venv。
 → 找 venv：`python -c "import transformers"` / `python -c "import faster_whisper"` 逐个试。
 
-`HF_ENDPOINT=https://hf-mirror.com` —— 直连 huggingface.co 在大陆会超时。
+模型下载**默认走官方端点**。直连 `huggingface.co` 不通时, 显式设置 `HF_ENDPOINT` 环境变量(或调 `hf_setup.configure(endpoint=...)`)指向**你信任的镜像** —— 非官方镜像没有强制摘要校验, 而下载下来的模型会被加载执行, 下载后建议核对文件哈希。
 
 ### 🚨 路径陷阱（必读）
 
