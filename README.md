@@ -86,7 +86,8 @@ DOM scrubbing can't reach a hardcoded string inside `app.js`. It renders on scre
 agent-skills/
 ├── skills/
 │   ├── tutorial-video-recorder/   # record → synthesize → silent.mp4
-│   └── tutorial-video-post/       # subtitles → BGM → verify → de-identify
+│   ├── tutorial-video-post/       # subtitles → BGM → verify → de-identify
+│   └── agent-kb-setup/            # two-tier memory + per-agent domain isolation
 ├── docs/                           # methodology & release checklist
 ├── demo/                           # a runnable synthetic dashboard
 └── skills.sh.json                  # Skills Hub grouping
@@ -96,6 +97,29 @@ agent-skills/
 |---|---|---|
 | [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | Record a real app, replace all data with synthetic, guarantee summary == sum of details | `silent.mp4` |
 | [`tutorial-video-post`](skills/tutorial-video-post/) | Burn subtitles, pick and mix BGM, verify audio, sweep for leaks | `final.mp4` |
+| [`agent-kb-setup`](skills/agent-kb-setup/) | Shared-but-domain-separated knowledge base for several agents: capped always-on layer + unlimited retrieval layer, per-agent exclude lists, self-check that proves isolation and Chinese retrieval | `kb.config.json` + a clean self-check |
+
+### Not about video: a knowledge base for multiple agents
+
+`agent-kb-setup` solves a different problem — **your agent's memory is full, your notes exist but
+nothing ever uses them, and several agents sharing one notes folder can read each other's domain.**
+
+Almost every agent framework has the same two layers: a capped always-on layer (write it and it's
+in context every turn — until it overflows) and an unlimited retrieval layer (nothing happens
+unless something queries it). The fix is the same everywhere: keep only hard rules in the capped
+layer, move everything else into retrieval, and isolate domains with per-agent exclude lists.
+
+The hard part is that **four of its seven failure modes never raise an error** — a missing exclude
+entry silently leaks a whole domain, stale code against a new index silently returns nothing.
+So the skill ships a stdlib-only self-check with positive *and* negative controls:
+
+```bash
+python skills/agent-kb-setup/scripts/kb_selfcheck.py --selftest
+python skills/agent-kb-setup/scripts/kb_selfcheck.py --config kb.config.json
+```
+
+📖 [`skills/agent-kb-setup/`](skills/agent-kb-setup/) — 7 pitfalls indexed by symptom, memory
+tiering rules, domain isolation, CJK retrieval fix, local vector model selection.
 
 **Framework-agnostic.** Standard `SKILL.md` directory layout — works with Claude Code,
 Cursor, Codex, Copilot, Windsurf, Gemini CLI, OpenClaw, Hermes, and anything else that
@@ -131,6 +155,7 @@ Or copy a skill directory into your agent's skills folder:
 ```bash
 cp -r skills/tutorial-video-recorder  <your-agent-skills-dir>/tutorial-video-recorder
 cp -r skills/tutorial-video-post      <your-agent-skills-dir>/tutorial-video-post
+cp -r skills/agent-kb-setup           <your-agent-skills-dir>/agent-kb-setup
 ```
 
 **Requirements:** `ffmpeg` + `playwright` (`pip install playwright && playwright install chromium`).

@@ -7,6 +7,12 @@
         "tutorial-video-recorder",
         "tutorial-video-post"
       ]
+    },
+    {
+      "title": "Agent Memory & Knowledge Base",
+      "skills": [
+        "agent-kb-setup"
+      ]
     }
   ]
 }

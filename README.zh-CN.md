@@ -81,7 +81,8 @@ DOM 洗不掉 `app.js` 里硬编码的字符串，但它照样渲染到屏幕上
 agent-skills/
 ├── skills/
 │   ├── tutorial-video-recorder/   # 录制 → 合成 → silent.mp4
-│   └── tutorial-video-post/       # 字幕 → 配乐 → 验收 → 脱敏
+│   ├── tutorial-video-post/       # 字幕 → 配乐 → 验收 → 脱敏
+│   └── agent-kb-setup/            # 两层记忆 + 多 agent 分域知识库
 ├── docs/                           # 方法论与发布检查清单
 ├── demo/                           # 可运行的合成 dashboard
 └── skills.sh.json                  # Skills Hub 分组
@@ -91,6 +92,26 @@ agent-skills/
 |---|---|---|
 | [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | 录真实 app，数据全换合成，保证「汇总 == 明细之和」 | `silent.mp4` |
 | [`tutorial-video-post`](skills/tutorial-video-post/) | 烧字幕、选曲混音、音频验收、全片扫泄漏 | `final.mp4` |
+| [`agent-kb-setup`](skills/agent-kb-setup/) | 给多个 agent 搭共用但分域的知识库：常驻层有上限 + 检索层无上限、每个 agent 一份排除名单、自检证明「真分开了、中文真搜得到」 | `kb.config.json` + 自检清零 |
+
+### 跟视频无关的一个：多 agent 知识库
+
+`agent-kb-setup` 解决的是另一个问题 —— **agent 记忆动不动就满、笔记存着没人用、
+多个 agent 共用一个笔记库会互相看到对方的域。**
+
+几乎所有 agent 框架都是两层：常驻层（写进去每轮都在场，直到写满）+ 检索层（没人查就等于没有）。
+解法到处都一样：常驻层只留硬规则，其余搬进检索层；分域靠每个 agent 一份排除名单。
+
+难的是**七个坑里有四个不报错** —— 漏排一项会静默泄漏整个域，旧代码配新索引会静默返回空。
+所以这个 skill 自带一个只用标准库的自检脚本，带阳性/阴性双对照：
+
+```bash
+python skills/agent-kb-setup/scripts/kb_selfcheck.py --selftest
+python skills/agent-kb-setup/scripts/kb_selfcheck.py --config kb.config.json
+```
+
+📖 [`skills/agent-kb-setup/`](skills/agent-kb-setup/) —— 七个坑按症状索引、记忆分层四原则、
+分域隔离、中文检索修复、本地向量模型选型。
 
 **框架无关。** 标准 `SKILL.md` 目录结构 —— Claude Code / Cursor / Codex / Copilot /
 Windsurf / Gemini CLI / OpenClaw / Hermes 以及任何能读 skill 目录的框架都能用。
@@ -124,6 +145,7 @@ npx skills add git@github.com:a6749267/agent-skills.git
 ```bash
 cp -r skills/tutorial-video-recorder  <你的-agent-skills-dir>/tutorial-video-recorder
 cp -r skills/tutorial-video-post      <你的-agent-skills-dir>/tutorial-video-post
+cp -r skills/agent-kb-setup           <你的-agent-skills-dir>/agent-kb-setup
 ```
 
 依赖：`ffmpeg` + `playwright`（`pip install playwright && playwright install chromium`）。

@@ -1,0 +1,44 @@
+{
+  "_说明": "复制成 kb.config.json 后按你的环境改。所有会变的东西都在这里，脚本不写死任何框架的目录布局。",
+  "notes_root": "~/notes",
+
+  "char_limits": {
+    "memory_file": 2600,
+    "user_file": 2600
+  },
+
+  "agents": [
+    {
+      "name": "agent-a",
+      "memory_file": "~/.agent-a/memories/MEMORY.md",
+      "user_file": "~/.agent-a/memories/USER.md",
+      "plugin_dir": "~/.agent-a/plugins",
+      "exclude": ["项目B/**", "归档对话/**"]
+    },
+    {
+      "name": "agent-b",
+      "memory_file": "~/.agent-b/memories/MEMORY.md",
+      "user_file": "~/.agent-b/memories/USER.md",
+      "plugin_dir": "~/.agent-b/plugins",
+      "exclude": ["项目A/**", "归档对话/**"]
+    }
+  ],
+
+  "domains": {
+    "项目A": "agent-a",
+    "项目B": "agent-b"
+  },
+
+  "plugins": {
+    "data-access": ["agent-a"]
+  },
+
+  "retrieval": {
+    "_说明": "可选。配了才查 ⑥⑦；不配就跳过（--strict 下算失败）。",
+    "cli": null,
+    "args": ["search", "--limit", "5"],
+    "cjk_probe": ["口径", "归档"],
+    "timeout": 60,
+    "stats_cmd": null
+  }
+}

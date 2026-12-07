@@ -32,6 +32,10 @@ jobs:
         run: |
           python skills/tutorial-video-recorder/scripts/selfcheck.py
 
+      - name: knowledge-base self-check (stdlib only, positive + negative controls)
+        run: |
+          python skills/agent-kb-setup/scripts/kb_selfcheck.py --selftest
+
       - name: leak scan (repo must be clean)
         run: |
           python skills/tutorial-video-post/scripts/scan_leak.py skills README.md README.zh-CN.md docs demo
