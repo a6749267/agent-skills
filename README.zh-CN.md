@@ -140,7 +140,13 @@ Windsurf / Gemini CLI / OpenClaw / Hermes 以及任何能读 skill 目录的框�
 ```bash
 # 一条命令装全部
 npx skills add a6749267/agent-skills
+
+# 或者只装其中一个
+npx skills add a6749267/agent-skills --skill personal-profile
 ```
+
+> 单装用 `--skill <名字>`。`repo@skill` 那种写法只对 `skills use` 有效 ——
+> 它是「不安装、直接把 skill 内容喂给 agent」，不是安装命令。
 
 <details>
 <summary>网络受限 / 被墙？改用 SSH 地址安装</summary>

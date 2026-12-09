@@ -149,7 +149,13 @@ chain; nothing hardcodes one framework's layout.
 ```bash
 # one command, all skills
 npx skills add a6749267/agent-skills
+
+# or just one of them
+npx skills add a6749267/agent-skills --skill personal-profile
 ```
+
+> `--skill` takes skill names, not `repo@skill` — the `@` shorthand only works with
+> `skills use` (which feeds the skill to an agent **without installing** it).
 
 <details>
 <summary>Behind a firewall / restricted network? Use the SSH URL instead</summary>

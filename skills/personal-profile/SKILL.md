@@ -40,8 +40,9 @@ description: >
 
 ```bash
 # 装（任选一种）
-npx skills add a6749267/agent-skills          # 装进当前项目
-git clone git@github.com:a6749267/agent-skills.git   # 或者直接 clone
+npx skills add a6749267/agent-skills --skill personal-profile      # 只装这一个
+npx skills add a6749267/agent-skills                              # 装全套四个
+git clone git@github.com:a6749267/agent-skills.git                # 或者直接 clone
 
 cd skills/personal-profile
 python3 demo/make_demo.py --out demo/data          # 生成一份虚构语料
@@ -50,9 +51,13 @@ python3 scripts/render_draft.py --build build --out PROFILE.md
 python3 scripts/selfcheck.py                        # 9 项断言，全绿才算装好
 ```
 
-> **HTTPS 拉不下来是常态**（实测 `Error in the HTTP2 framing layer`）——
-> 换 SSH 地址，或 `git config --global http.version HTTP/1.1` 后重试。
-> 装不上时先看 Network 错误码，不要怀疑 skill 本身。
+> 🚨 单装用 `--skill <名字>`；**`repo@skill` 这种写法只对 `skills use` 有效**，
+> 用在 `add` 上会被当成仓库名（实测报 `not a valid repository name`）。
+> `skills use` 是「不安装、直接把 skill 内容喂给 agent」，不是安装命令。
+>
+> **HTTPS 拉不下来是常态**（实测 `Error in the HTTP2 framing layer`，改 `http.version=HTTP/1.1` 也没用）——
+> 换成 SSH 地址：`npx skills add git@github.com:a6749267/agent-skills.git --skill personal-profile`
+> （前提是本机 GitHub 账号登记过 SSH key）。装不上先看 Network 错误码，不要怀疑 skill 本身。
 
 跑自己的数据，只改一行：
 
