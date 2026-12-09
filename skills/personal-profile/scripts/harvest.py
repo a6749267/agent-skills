@@ -32,6 +32,21 @@ MAX_LEN = 4000          # 超长多半是粘贴进来的整段文档，会淹没
 SPLIT_PUNCT = re.compile(r"[，。！？；\n\r、,.!?;]")
 
 
+def looks_pasted(text):
+    """识别「粘贴进来的规范/表格/代码」，而不是自然对话。
+
+    真实语料里这类内容占比很高（把自己写的 prompt、表格、报错整段贴进来），
+    它们反映的是「他想要什么」，不是「他怎么反应」——
+    混进行为统计会把「数字」这类词抬高几倍，画出来的画像会失真。
+    """
+    if len(text) > 1200:
+        return True
+    if re.search(r"(NUM>\s*\S|累计\s*[+-]?\d|^\s*-\s*\[[A-Za-z]\]|^[A-Z]{2,4}> )", text):
+        return True          # 粘贴的行情表/清单，按行粘贴时每行都很短
+    markers = ("```", "### ", "## ", "| ---", "|---|---", "第一步", "第二步", "- [")
+    return sum(1 for m in markers if m in text) >= 3
+
+
 def walk_files(root):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not d.startswith(".") and d != "build"]
@@ -160,8 +175,13 @@ def harvest(input_dir, out_dir, keep_roles=None, extra=(), do_scrub=True):
             if len(rec["text"]) > MAX_LEN:
                 counts["dropped_toolong"] += 1
                 continue
+            if looks_pasted(rec["text"]):
+                counts["dropped_paste"] += 1
+                continue
             key = hashlib.sha1(re.sub(r"\s+", "", rec["text"]).encode("utf-8")).hexdigest()
-            if key in seen:
+            # 🚨 只对长文本去重：短句重复本身就是行为信号（"继续""好""做吧"重复 20 次
+            #    说明他的确认习惯），去重会把最有信息量的那部分洗掉。
+            if key in seen and len(rec["text"]) >= 30:
                 counts["dropped_dup"] += 1
                 continue
             seen.add(key)

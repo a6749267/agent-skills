@@ -51,11 +51,18 @@ def build(build_dir, n, split, seed):
         cut = dated[int(len(dated) * 0.8)]["ts"]
     train = [r for r in dated if r["ts"] < cut]
     test = [r for r in dated if r["ts"] >= cut]
-    pool = []
+    pool, seen_text = [], set()
     for r in test:
         lab = label_stance(r["text"])
-        if lab and 6 <= len(r["text"]) <= 240:
-            pool.append({"id": r["id"], "date": r["date"], "text": r["text"], "label": lab})
+        if not lab or not (6 <= len(r["text"]) <= 240):
+            continue
+        if "<URL>" in r["text"] or "<PATH>" in r["text"]:
+            continue                      # 粘贴的链接/路径，不是他的判断
+        key = re.sub(r"\s+", "", r["text"])
+        if key in seen_text:
+            continue                      # 同一句话重复出现，只当一道题
+        seen_text.add(key)
+        pool.append({"id": r["id"], "date": r["date"], "text": r["text"], "label": lab})
     if len(pool) < n:
         n = len(pool)
     random.Random(seed).shuffle(pool)
