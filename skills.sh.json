@@ -13,6 +13,12 @@
       "skills": [
         "agent-kb-setup"
       ]
+    },
+    {
+      "title": "Personal Context",
+      "skills": [
+        "personal-profile"
+      ]
     }
   ]
 }

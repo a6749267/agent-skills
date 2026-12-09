@@ -23,6 +23,20 @@
 
 ---
 
+## 仓库里有四个 skill
+
+| Skill | 干什么 | 交付物 |
+|---|---|---|
+| [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | 录真实登录后的 app，屏幕上每个值都是合成的 | `silent.mp4` |
+| [`tutorial-video-post`](skills/tutorial-video-post/) | 烧字幕、选曲混音、音频验收、全片扫泄漏 | `final.mp4` |
+| [`agent-kb-setup`](skills/agent-kb-setup/) | 多个 agent 共用但分域的知识库：常驻层有上限 + 检索层无上限 | `kb.config.json` |
+| [`personal-profile`](skills/personal-profile/) | 把聊天记录和笔记变成一份 `PROFILE.md`，任何 agent 回答前先读；**从行为统计出来，不是自我描述**；会自己更新；有盲测基线 | `PROFILE.md` |
+
+本文下半部分讲的是视频管线。画像是独立的一块 ——
+看 [`skills/personal-profile/SKILL.md`](skills/personal-profile/SKILL.md)。
+
+---
+
 ## 问题在哪
 
 你想给自己的 app 录个教程视频。于是打开 Playwright 开始录。
@@ -82,7 +96,8 @@ agent-skills/
 ├── skills/
 │   ├── tutorial-video-recorder/   # 录制 → 合成 → silent.mp4
 │   ├── tutorial-video-post/       # 字幕 → 配乐 → 验收 → 脱敏
-│   └── agent-kb-setup/            # 两层记忆 + 多 agent 分域知识库
+│   ├── agent-kb-setup/            # 两层记忆 + 多 agent 分域知识库
+│   └── personal-profile/          # 聊天+笔记 → PROFILE.md（统计，不是自我描述）
 ├── docs/                           # 方法论与发布检查清单
 ├── demo/                           # 可运行的合成 dashboard
 └── skills.sh.json                  # Skills Hub 分组
@@ -93,6 +108,7 @@ agent-skills/
 | [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | 录真实 app，数据全换合成，保证「汇总 == 明细之和」 | `silent.mp4` |
 | [`tutorial-video-post`](skills/tutorial-video-post/) | 烧字幕、选曲混音、音频验收、全片扫泄漏 | `final.mp4` |
 | [`agent-kb-setup`](skills/agent-kb-setup/) | 给多个 agent 搭共用但分域的知识库：常驻层有上限 + 检索层无上限、每个 agent 一份排除名单、自检证明「真分开了、中文真搜得到」 | `kb.config.json` + 自检清零 |
+| [`personal-profile`](skills/personal-profile/) | 解析聊天/笔记、统计行为、写画像、盲测对照基线 | `PROFILE.md` |
 
 ### 跟视频无关的一个：多 agent 知识库
 

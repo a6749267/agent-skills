@@ -23,6 +23,20 @@ One config file + one adapter to plug in any app.
 
 ---
 
+## Skills in this repo
+
+| Skill | What it does | Output |
+|---|---|---|
+| [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | Records your real, logged-in app while every value on screen is synthesized | `silent.mp4` |
+| [`tutorial-video-post`](skills/tutorial-video-post/) | Subtitles, BGM selection + ducking, audio QA, full-frame leak scan | `final.mp4` |
+| [`agent-kb-setup`](skills/agent-kb-setup/) | Two-tier memory for several agents: capped always-on layer + unlimited retrieval layer, domain isolation | `kb.config.json` |
+| [`personal-profile`](skills/personal-profile/) | Turns chat exports + notes into a `PROFILE.md` any agent reads before answering — computed from behaviour, not self-description; self-updating; blind-tested against a baseline | `PROFILE.md` |
+
+The rest of this README walks through the video pipeline. The profile skill is standalone —
+read [`skills/personal-profile/SKILL.md`](skills/personal-profile/SKILL.md).
+
+---
+
 ## The problem
 
 You want a tutorial video of your app. So you open Playwright and hit record.
@@ -87,7 +101,8 @@ agent-skills/
 ├── skills/
 │   ├── tutorial-video-recorder/   # record → synthesize → silent.mp4
 │   ├── tutorial-video-post/       # subtitles → BGM → verify → de-identify
-│   └── agent-kb-setup/            # two-tier memory + per-agent domain isolation
+│   ├── agent-kb-setup/            # two-tier memory + per-agent domain isolation
+│   └── personal-profile/          # chat + notes → PROFILE.md (stats, not self-description)
 ├── docs/                           # methodology & release checklist
 ├── demo/                           # a runnable synthetic dashboard
 └── skills.sh.json                  # Skills Hub grouping
@@ -98,6 +113,7 @@ agent-skills/
 | [`tutorial-video-recorder`](skills/tutorial-video-recorder/) | Record a real app, replace all data with synthetic, guarantee summary == sum of details | `silent.mp4` |
 | [`tutorial-video-post`](skills/tutorial-video-post/) | Burn subtitles, pick and mix BGM, verify audio, sweep for leaks | `final.mp4` |
 | [`agent-kb-setup`](skills/agent-kb-setup/) | Shared-but-domain-separated knowledge base for several agents: capped always-on layer + unlimited retrieval layer, per-agent exclude lists, self-check that proves isolation and Chinese retrieval | `kb.config.json` + a clean self-check |
+| [`personal-profile`](skills/personal-profile/) | Parse chat exports/notes, count behaviour, write a profile, blind-test it against a baseline | `PROFILE.md` |
 
 ### Not about video: a knowledge base for multiple agents
 

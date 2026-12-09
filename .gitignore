@@ -24,6 +24,12 @@ project.local.json
 demo/.work/
 demo/frames/
 
+# 个人画像 skill：语料与产物含个人信息，绝不入库
+skills/personal-profile/build/
+skills/personal-profile/demo/data/
+skills/personal-profile/PROFILE.md
+skills/personal-profile/*.journal.jsonl
+
 # 编辑器
 .DS_Store
 .idea/
